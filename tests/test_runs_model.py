@@ -270,6 +270,9 @@ class RunsModel(RuleBasedStateMachine):
         async def go() -> Job:
             job = self.registry.start(req, ["bash", "train.sh"], str(self.export))
             self.feeds[job.run_id] = asyncio.Queue()
+            # The only moment a dry run is still running (it ends at its first step, before any invariant is
+            # checked), so the only place to see that it holds no slot while a real run does.
+            assert (job in self.registry.active_runs()) == (not dry)
             if cancel_at_once:  # no await since start(): the run's task has not taken its first step
                 await job.cancel()
             return job
