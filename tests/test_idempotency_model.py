@@ -41,8 +41,13 @@ KEY_HEADER = "Idempotency-Key"
 REPLAYED = "idempotent-replayed"
 RETENTION_S = 100.0
 KEYS = ("key-a", "key-b", "key-c")
-# Three requests that differ, so three fingerprints; `respelled` sends one with its keys in another order.
-BODIES = ({}, {"env": {"HF_HOME": "/cache"}}, {"env": {"HF_HOME": "/other"}})
+# Three requests that differ, so three fingerprints; `respelled` sends one with its keys in another order. Two
+# `env` keys, because only the order inside `env` reaches the fingerprint (the fields come out in the model's order).
+BODIES = (
+    {},
+    {"env": {"HF_HOME": "/cache", "HF_HUB_OFFLINE": "1"}},
+    {"env": {"HF_HOME": "/other", "HF_HUB_OFFLINE": "1"}},
+)
 START_OF_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 keys = st.sampled_from(KEYS)
@@ -130,7 +135,12 @@ class IdempotentRuns(RuleBasedStateMachine):
 
     def _body(self, body: int, *, respelled: bool = False) -> dict:
         full = {"export_dir": str(self.export), "trainer": "kohya", **BODIES[body]}
-        return dict(reversed(full.items())) if respelled else full
+        if not respelled:
+            return full
+        return {
+            name: dict(reversed(value.items())) if isinstance(value, dict) else value
+            for name, value in reversed(full.items())
+        }
 
     def _wait_until_ended(self, run_id: str) -> str:
         assert self.client is not None

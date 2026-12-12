@@ -425,6 +425,10 @@ def test_an_export_dir_is_refused_or_resolves_strictly_inside_the_root(
 
 categories = st.sampled_from(sorted(TRAINING_BIAS))
 counts = st.integers(min_value=0, max_value=10**6)
+# Counts on and either side of every category's `low` and `hi`: a draw from a million rarely lands on one, and an
+# off-by-one in the tone lives nowhere else.
+guide_edges = sorted({n + d for g in DATASET_SIZE_GUIDE.values() for n in (g.low, g.hi) for d in (-1, 0, 1)})
+counts_near_the_guide = st.one_of(st.sampled_from(guide_edges), counts)
 big = st.integers(min_value=1, max_value=10**9)
 overrides = st.builds(
     ParamOverrides,
@@ -483,7 +487,7 @@ def test_applying_overrides_twice_equals_applying_them_once(count: int, category
         assert once == base
 
 
-@given(counts, counts, categories)
+@given(counts_near_the_guide, counts_near_the_guide, categories)
 def test_the_dataset_size_tone_follows_the_guide_and_only_rises_with_the_count(a: int, b: int, category: str) -> None:
     guide = DATASET_SIZE_GUIDE[category]
     order = ["empty", "low", "good", "high"]
