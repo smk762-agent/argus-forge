@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from hypothesis import settings as _hyp
 
 from argus_forge.models import MAJORS_REQUIRING_EXPORTED_PATH, SERVER_ENV_VARS, manifest_major
 
@@ -17,6 +18,14 @@ PNG_1PX = base64.b64decode(
 )
 
 ExportFactory = Callable[..., Path]
+
+# Property tests (hypothesis): CI runs a fixed set of examples, so a red run is the same run on a re-try and a
+# green one doesn't hide a flake behind luck; a local run explores new ones. HYPOTHESIS_PROFILE=deep hunts
+# (thousands of examples per test) when a path check, an emitter helper or the run lifecycle changes.
+_hyp.register_profile("ci", derandomize=True, deadline=None, print_blob=True, database=None)
+_hyp.register_profile("dev", deadline=None)
+_hyp.register_profile("deep", deadline=None, max_examples=3000)
+_hyp.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 
 @pytest.fixture(autouse=True)
