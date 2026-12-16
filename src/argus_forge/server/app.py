@@ -250,8 +250,8 @@ def env_readonly() -> bool:
     This is a *protection* flag, so it fails **safe**: a set-but-unrecognised
     value (a typo like ``=y`` or ``=enabled``) keeps the guard on rather than
     silently enabling training and writes on a host that is unauthenticated and
-    public by assumption. ``env_flag``'s "unrecognised means off" suits
-    enable-a-feature flags, where off is the safe direction; here it is not.
+    public by assumption. ``env_flag`` raises on such a value (argus-cortex 0.21),
+    so it is checked here first.
     Unset, or an explicit falsy value (``0``/``false``/``no``/``off``), allows
     runs. Never fatal — under compose's ``restart: unless-stopped`` a hard exit
     would be a crash loop.
@@ -259,9 +259,10 @@ def env_readonly() -> bool:
     # Read where env_flag reads (the environment, then the suite file), so a typo
     # in either place fails safe rather than only one in the environment.
     raw = (suite_settings.get(READONLY_ENV) or "").strip().lower()
-    on = env_flag(READONLY_ENV)  # recognised truthy; also logs the typo warning
     if raw and raw not in FALSY and raw not in TRUTHY:
+        logger.warning("readonly_unrecognised_value", env=READONLY_ENV, readonly=True, use="1 or 0")
         return True
+    on = env_flag(READONLY_ENV)
     # A suite-file line cortex can't parse (an unclosed quote) reads as unset, which
     # would allow runs: the same typo, one step earlier, so it fails safe too. The
     # environment still wins: this applies only when it leaves the flag unset.
