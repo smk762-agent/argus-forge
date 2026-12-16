@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **argus-cortex 0.22** (`>=0.22.0,<0.23`; was `>=0.20.0,<0.21`). A mistyped `ARGUS_FORGE_READONLY` still warns and keeps the guard
+  on: cortex's `env_flag` now raises on one, so forge checks the value first. A world-writable GPU lock directory (the
+  old `/tmp/argus-gpu`) is refused.
 - **BREAKING: every write route needs a service token, `ARGUS_FORGE_API_TOKEN`** (ADR-0011, argus-cortex ADR-0012).
   Every request but a read (`GET`, `HEAD`, `OPTIONS`), which today is `POST /inspect`, `POST /config`, `POST /run` and
   `POST /run/{id}/cancel`, needs `Authorization: Bearer $ARGUS_FORGE_API_TOKEN`. One app-wide argus-cortex

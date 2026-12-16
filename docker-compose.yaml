@@ -95,7 +95,7 @@ services:
       # root:argus 2770 (argus-cortex docs/gpu.md, ADR-0014), made at boot by the
       # tmpfiles.d line `d /run/argus-gpu 2770 root argus -`; forge reaches it
       # through the argus group (group_add below). A world-writable directory
-      # (the old /tmp/argus-gpu, 1777) still works, but cortex warns.
+      # (the old /tmp/argus-gpu, 1777) is refused (argus-cortex 0.21).
       - ${ARGUS_GPU_LOCK_DIR:-/run/argus-gpu}:/run/argus-gpu
       # Run records (ARGUS_FORGE_STATE_DIR above).
       - forge-state:/var/lib/argus-forge
