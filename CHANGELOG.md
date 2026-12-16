@@ -93,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Property-based tests (Hypothesis, a dev dependency): manifest paths, TOML output, path maps, the server's
+  export-dir check, the training heuristics and the log splitter (`tests/test_properties.py`), and two stateful
+  models, of the run registry (`tests/test_runs_model.py`) and of `Idempotency-Key` with a fake clock
+  (`tests/test_idempotency_model.py`). CI runs a fixed set of examples; `HYPOTHESIS_PROFILE=deep` hunts.
 - Compose: the `argus-forge` service carries the discovery labels `argus.peer: forge`,
   `argus.service: argus-forge`, `argus.health: /health` and `argus.port: "8103"`, and `ARGUS_PEER=forge`, which
   `/health` reports as `peer`.
@@ -161,6 +165,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `optimizer_steps` is the exact whole-number ceiling of `total_steps / batch_size`. It was computed in floating
+  point, which rounds once the total passes 2**53, so an extreme override could report one step too few. Every
+  realistic run is unchanged (and so is `schema/forge-parity.json`).
 - **An unparseable `ARGUS_FORGE_READONLY` line in the suite file keeps demo-safe mode on.** cortex skips a line
   with no closing quote (`ARGUS_FORGE_READONLY="1`) and it read as unset, which allowed runs: the fail-open the
   0.1.0 rule exists to prevent. The environment still wins when it sets the flag.
