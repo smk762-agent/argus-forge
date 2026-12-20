@@ -101,10 +101,10 @@ docker run --rm --init --gpus all --shm-size=8g \
   ufw-style host firewalls, so "the firewall will catch it" is not a safety net.
 - **kohya only.** OneTrainer is driven from its own UI, and the diffusers `train.sh` expects a diffusers
   examples checkout (`DIFFUSERS_SCRIPT`) this image doesn't carry.
-- The base checkpoint downloads from Hugging Face on first run; mount a cache
-  (`-v hf-cache:/home/forge/.cache/huggingface`, or uncomment the `hf-cache` volume in docker-compose.yaml)
-  to keep it across containers, and `--shm-size` spares the dataloader docker's 64 MB `/dev/shm`
-  default (the compose file sets `shm_size` already).
+- The base checkpoint downloads from Hugging Face on first run; mount a cache at `.cache/huggingface` in the
+  `forge` user's home to keep it across containers (docker-compose.yaml has the `hf-cache` volume with the full
+  path, commented out), and `--shm-size` spares the dataloader docker's 64 MB `/dev/shm` default (the compose
+  file sets `shm_size` already).
 - The LoRA lands under the export dir (`<export>/forge/kohya/output/`) on the shared volume — point that
   volume (or a `path_map`) at your ComfyUI-layout models tree (`.../loras/`) and the result is immediately
   visible to argus-proof's `GET /models`, no file shuffling.
