@@ -254,10 +254,10 @@ argus-forge serve --cors-any --cors-origin https://demo.example --no-run --expor
 | `GET /health` | argus-cortex's `ServiceHealth` (`service`, `version`, `status`, `started_at`, `read_only`, `capabilities`, `peer`) plus forge's `export_root`, `training` and `api_token_required`; always 200, and not in the OpenAPI document |
 | `GET /trainers` | supported trainers + emitted files |
 | `POST /inspect` | look at an export dir (counts, manifest, suggested params) |
-| `POST /config` | render configs; `dry_run: true` returns contents without writing |
-| `POST /run` | start the forged `train.sh` on a background job; returns the run's `RunState` (with `run_id`) — the run outlives the request; 409 while another run is active, and an `Idempotency-Key` header makes a retry safe (below) |
+| `POST /config` | render configs; `dry_run: true` returns contents without writing; 409 while that export has a run in progress |
+| `POST /run` | start the forged `train.sh` on a background job; returns the run's `RunState` (with `run_id` and `config_sha256`) — the run outlives the request; 409 while another run is active, and an `Idempotency-Key` header makes a retry safe (below) |
 | `GET /runs` | list tracked runs |
-| `GET /run/{id}` | a run's status (poll for the terminal `status` + `returncode` — the argus-proof join); a succeeded run's `lora` too |
+| `GET /run/{id}` | a run's status (poll for the terminal `status` + `returncode` — the argus-proof join); a succeeded run's `lora` too; `config_sha256` of the files the trainer was launched with |
 | `GET /run/{id}/lora` | a succeeded run's LoRA: `path`, `export_path` (relative to the export dir), `sha256`, `size_bytes`; 409 while it hasn't succeeded |
 | `GET /run/{id}/stream` | attach to a run: NDJSON `RunEvent`s, the retained tail then live; reconnect anytime |
 | `POST /run/{id}/cancel` | stop a run (SIGTERM→SIGKILL its process group) |
@@ -267,6 +267,12 @@ A run is started once (`POST /run`) and watched — or re-watched after a droppe
 `X-Training-Run-Id` header) is the join key for the argus-proof handoff. The `/curate` page's ExportPanel in
 [argus-studio](https://github.com/smk762/argus-studio) uses `/config` to forge a config right after an export
 (`docker compose --profile forge up`).
+
+When a run starts, forge copies the config files the trainer will read into the run's own directory, points the
+launcher at those copies, and reports their sha256 on `RunState.config_sha256` (keys relative to the export, e.g.
+`forge/kohya/config.toml`). A later `/config` therefore cannot change what a live trainer reads. A writing
+`POST /config` for an export that already has a run in progress is refused with 409; a dry-run `/config` still
+answers. `config_sha256` is on `GET /run/{id}` and `GET /runs` from the moment `POST /run` returns.
 
 When a run's trainer exits 0, forge finds the LoRA where the forged config says it goes (kohya's
 `output_dir` + `output_name`, diffusers' `--output_dir`) and hashes it before the run turns `succeeded`, so
