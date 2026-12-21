@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Python 3.11 is dropped**: 3.12 is the minimum (argus-cortex 0.23 needs it) and both images run on
+  `python:3.13-slim` ([#107](https://github.com/smk762/argus-forge/issues/107)).
 - **Settings are declared and named `ARGUS_FORGE_*`** ([argus-cortex#409](https://github.com/smk762/argus-cortex/issues/409)).
   Every forge variable is declared in `argus_forge.declared` and read through `Setting.get()`, so the suite file
   works for all of them (the path map, CORS origins, trusted hosts, state dir, run limits and the VRAM footprint
@@ -18,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ARGUS_FORGE_GPU_VRAM_MB` and `ARGUS_FORGE_EXPORT_ROOT`. **The old names still work** and log a deprecation once;
   compose falls back to them on the host too. The compose-only `FORGE_PORT`, `FORGE_BIND`, `FORGE_OUTPUT_PATH`,
   `FORGE_VERSION` and `FORGE_BUILD_TARGET` keep their names.
-- argus-cortex 0.23 (`>=0.23.0,<0.24`), argus-ci v1.4.0, and a Python 3.12 floor (cortex 0.23 needs it; the image is on `python:3.12-slim`). The run store's directory fsync is cortex's `fs.fsync_dir`.
+- argus-cortex 0.23 (`>=0.23.0,<0.24`) and argus-ci v1.4.0. The run store's directory fsync is cortex's `fs.fsync_dir`.
 
 ## [0.4.0] - 2026-12-18
 
