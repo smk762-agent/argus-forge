@@ -39,7 +39,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import structlog
+from argus_cortex.fs import PathRefused, safe_join
 from argus_cortex.gpu import GpuCoordinator
+from argus_cortex.hashing import sha256_file
 
 from argus_forge import gpu
 from argus_forge.emitters import LORA_LOCATORS, TRAINER_INFO
@@ -150,12 +152,12 @@ class RunLaunch:
     config_dir: Path
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        while chunk := fh.read(_HASH_CHUNK):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _under(root: Path, rel: str) -> Path:
+    """*rel* under *root*, refused if it would leave *root*."""
+    try:
+        return safe_join(root, rel)
+    except PathRefused as exc:
+        raise ForgeError(f"config path {rel!r} is not under {root}: {exc}") from exc
 
 
 def _require_config_file(path: Path, export_dir: Path) -> None:
@@ -190,26 +192,26 @@ def snapshot_run_config(req: RunRequest, dest: Path) -> RunLaunch:
     if files is None or copies is None:
         raise ForgeError(f"trainer {req.trainer!r} has no launcher to run (runnable: {', '.join(RUNNABLE_TRAINERS)})")
     export_dir = resolve_export_dir(req.export_dir)
-    src_out = export_dir / FORGE_DIR_NAME / req.trainer
+    src_out = safe_join(export_dir, f"{FORGE_DIR_NAME}/{req.trainer}")
     dest.mkdir(parents=True, exist_ok=True)
     hashes: dict[str, str] = {}
     for rel in files:
-        src = export_dir / rel
+        src = _under(export_dir, rel)
         _require_config_file(src, export_dir)
-        hashes[rel] = _sha256_file(src)
+        hashes[rel] = sha256_file(src)
     for name in copies:
-        src = src_out / name
-        target = dest / name
+        src = _under(src_out, name)
+        target = _under(dest, name)
         shutil.copyfile(src, target)
         if name.endswith(".sh"):
             target.chmod(target.stat().st_mode | 0o111)
     if req.trainer == "kohya":
         _retarget_kohya_launcher(dest / "train.sh", src_out, dest)
-        hashes["forge/kohya/train.sh"] = _sha256_file(dest / "train.sh")
-        hashes["forge/kohya/config.toml"] = _sha256_file(dest / "config.toml")
-        hashes["forge/kohya/dataset.toml"] = _sha256_file(dest / "dataset.toml")
+        hashes["forge/kohya/train.sh"] = sha256_file(dest / "train.sh")
+        hashes["forge/kohya/config.toml"] = sha256_file(dest / "config.toml")
+        hashes["forge/kohya/dataset.toml"] = sha256_file(dest / "dataset.toml")
     elif req.trainer == "diffusers":
-        hashes["forge/diffusers/train.sh"] = _sha256_file(dest / "train.sh")
+        hashes["forge/diffusers/train.sh"] = sha256_file(dest / "train.sh")
     _, cwd = prepare_run(req)
     return RunLaunch(command=["bash", str(dest / "train.sh")], cwd=cwd, config_sha256=hashes, config_dir=dest)
 
