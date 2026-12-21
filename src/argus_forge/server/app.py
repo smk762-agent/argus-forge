@@ -109,17 +109,14 @@ except ImportError as exc:  # pragma: no cover
 
 from argus_forge import __version__, gpu
 from argus_forge.core import forge_config
+from argus_forge.declared import CORS_ORIGINS, EXPORT_ROOT, MAX_ACTIVE_RUNS, READONLY, STATE_DIR, TRUSTED_HOSTS
 from argus_forge.emitters import TRAINER_INFO
 from argus_forge.manifest import inspect_export, resolve_export_dir
 from argus_forge.models import (
     API_TOKEN_ENV,
     ARGUS_ROOT_ENV,
-    CORS_ORIGINS_ENV,
-    LEGACY_ROOT_ENV,
     MAX_ACTIVE_RUNS_ENV,
     READONLY_ENV,
-    STATE_DIR_ENV,
-    TRUSTED_HOSTS_ENV,
     ActiveRun,
     DatasetInfo,
     ForgeError,
@@ -258,15 +255,15 @@ def env_readonly() -> bool:
     """
     # Read where env_flag reads (the environment, then the suite file), so a typo
     # in either place fails safe rather than only one in the environment.
-    raw = (suite_settings.get(READONLY_ENV) or "").strip().lower()
+    raw = (READONLY.get() or "").strip().lower()
     if raw and raw not in FALSY and raw not in TRUTHY:
         logger.warning("readonly_unrecognised_value", env=READONLY_ENV, readonly=True, use="1 or 0")
         return True
-    on = env_flag(READONLY_ENV)
+    on = env_flag(READONLY)
     # A suite-file line cortex can't parse (an unclosed quote) reads as unset, which
     # would allow runs: the same typo, one step earlier, so it fails safe too. The
     # environment still wins: this applies only when it leaves the flag unset.
-    if not os.environ.get(READONLY_ENV, "").strip() and _suite_file_readonly_unparsed():
+    if not READONLY.get() and _suite_file_readonly_unparsed():
         logger.warning("readonly_unparseable_in_suite_file", env=READONLY_ENV, readonly=True)
         return True
     return on
@@ -298,7 +295,7 @@ def env_max_active_runs() -> int:
     the latter two): never fatal, like the other deployment knobs, and never
     looser than the default by accident.
     """
-    raw = os.environ.get(MAX_ACTIVE_RUNS_ENV, "").strip()
+    raw = MAX_ACTIVE_RUNS.get() or ""
     if not raw:
         return DEFAULT_MAX_ACTIVE_RUNS
     try:
@@ -405,7 +402,7 @@ def create_app(
     ADR-0012). Not passed, the app cannot know its bind (an embedder, a direct
     ``uvicorn``), so it is closed: cortex's default.
     """
-    raw_state = state_dir or os.environ.get(STATE_DIR_ENV) or None
+    raw_state = state_dir or STATE_DIR.get() or None
     registry = JobRegistry(Path(raw_state) if raw_state else None)
     idempotency = IdempotencyStore(
         Path(raw_state) if raw_state else None,
@@ -451,7 +448,7 @@ def create_app(
     async def run_active_handler(_request: object, exc: _RunActive) -> JSONResponse:
         return _run_active_response(exc)
 
-    raw_origins = cors_origins if cors_origins is not None else (os.environ.get(CORS_ORIGINS_ENV) or "").split(",")
+    raw_origins = cors_origins if cors_origins is not None else (CORS_ORIGINS.get() or "").split(",")
     origins = _dedupe(_normalize_origin(o) for o in raw_origins)
 
     # A literal wildcard is only honoured by browsers without credentials; with
@@ -480,7 +477,7 @@ def create_app(
     # before CORSMiddleware so CORS ends up the outer layer (add_middleware
     # inserts at 0) and can still annotate a refused write, so the caller sees a
     # readable 403 rather than an opaque CORS error.
-    raw_hosts = trusted_hosts if trusted_hosts is not None else (os.environ.get(TRUSTED_HOSTS_ENV) or "").split(",")
+    raw_hosts = trusted_hosts if trusted_hosts is not None else (TRUSTED_HOSTS.get() or "").split(",")
     app.add_middleware(WriteGuard, refuse=cross_site_refuse(named, trusted_hosts=[h for h in raw_hosts if h.strip()]))
 
     if cors_enabled:
@@ -498,7 +495,7 @@ def create_app(
             expose_headers=["X-Training-Run-Id", REPLAYED_HEADER],
         )
 
-    raw_root = export_root or os.environ.get(ARGUS_ROOT_ENV) or os.environ.get(LEGACY_ROOT_ENV)
+    raw_root = export_root or EXPORT_ROOT.get()
     root = Path(raw_root) if raw_root else None
     # Resolved once: it cannot change for the life of the app, and doing it per
     # request would put a realpath walk on the event loop (including on /health,
