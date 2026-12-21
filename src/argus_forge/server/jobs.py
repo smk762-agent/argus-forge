@@ -40,6 +40,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import structlog
+from argus_cortex.fs import fsync_dir
 from argus_cortex.timestamps import utc_now_iso
 from pydantic import ValidationError
 
@@ -75,21 +76,6 @@ INTERRUPTED_MESSAGE = (
 
 # A run id as new_run_id makes it; anything else in the state dir is not ours.
 _RUN_ID = re.compile(r"[0-9a-f]{32}")
-
-
-def _fsync_dir(directory: Path) -> None:
-    """Make a rename in *directory* durable (a no-op where directories can't be opened)."""
-    try:
-        fd = os.open(directory, os.O_RDONLY)
-    except OSError as exc:
-        logger.debug("run_dir_fsync_skipped", dir=str(directory), error=repr(exc))
-        return
-    try:
-        os.fsync(fd)
-    except OSError as exc:
-        logger.warning("run_dir_fsync_failed", dir=str(directory), error=repr(exc))
-    finally:
-        os.close(fd)
 
 
 class RunStore:
@@ -128,7 +114,7 @@ class RunStore:
                     os.fsync(fh.fileno())
                 os.replace(tmp, path)
                 tmp = None
-                _fsync_dir(self.dir)
+                fsync_dir(self.dir)
         except (OSError, ValueError) as exc:  # ValueError: a foreign run id, or text that isn't valid UTF-8
             logger.error("run_record_save_failed", run_id=state.run_id, error=repr(exc))
         finally:

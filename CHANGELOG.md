@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- argus-cortex 0.23 (`>=0.23.0,<0.24`), argus-ci v1.4.0, and a Python 3.12 floor (cortex 0.23 needs it; the image is on `python:3.12-slim`). The run store's directory fsync is cortex's `fs.fsync_dir`.
+
 ## [0.4.0] - 2026-12-18
 
 ### Changed
