@@ -583,6 +583,11 @@ class RunState(BaseModel):
     # ``succeeded`` sees this too). None for a dry run, or when the trainer
     # exited 0 but left no file where its config said (``message`` says where).
     lora: RunArtifact | None = None
+    # sha256 of each config file the trainer was launched with, by name relative
+    # to the export (e.g. {"forge/kohya/config.toml": "<hex>",
+    # "forge/kohya/dataset.toml": "<hex>"}), hashed at launch from the copies
+    # the trainer reads. None on a record saved before this field existed.
+    config_sha256: dict[str, str] | None = None
 
 
 # The machine-readable ``code`` on POST /run's one-active-run 409, so a client

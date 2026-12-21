@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A run reports the sha256 of the config it executed** ([#95](https://github.com/smk762/argus-forge/issues/95)).
+  At launch forge copies the trainer's config files into the run's own directory, points the launcher at those
+  copies, and puts their hashes on `RunState.config_sha256` (export-relative names, e.g.
+  `forge/kohya/config.toml`). `GET /run/{id}` and `GET /runs` carry the field from the `POST /run` answer on.
+  A writing `POST /config` for an export that already has a run in progress is refused with 409.
+
 ### Changed
 
 - **Settings are declared and named `ARGUS_FORGE_*`** ([argus-cortex#409](https://github.com/smk762/argus-cortex/issues/409)).

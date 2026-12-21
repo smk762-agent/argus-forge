@@ -5,7 +5,8 @@ Routes:
     GET  /health           -> argus-cortex ServiceHealth + {export_root, training, api_token_required}
     GET  /trainers         -> list[TrainerInfo]
     POST /inspect          -> DatasetInfo    (read-only look at an export dir)
-    POST /config           -> ForgeResult    (render configs; dry_run for preview)
+    POST /config           -> ForgeResult    (render configs; dry_run for preview;
+                                               409 while that export has a run in progress)
     POST /run              -> RunState        (start a background run, return its id;
                                                an Idempotency-Key header makes a retry safe)
     GET  /runs             -> list[RunState]  (registry of tracked runs)
@@ -590,7 +591,12 @@ def create_app(
 
     TRAINING_DISABLED = {403: {"description": "training is disabled on this host"}}
 
-    @app.post("/config", response_model=ForgeResult, responses=TRAINING_DISABLED)
+    CONFIG_RESPONSES = {
+        **TRAINING_DISABLED,
+        409: {"description": "this export has a run in progress; wait for it to finish before rewriting its config"},
+    }
+
+    @app.post("/config", response_model=ForgeResult, responses=CONFIG_RESPONSES)
     async def config(req: ForgeRequest) -> ForgeResult:
         if not allow_run and not req.dry_run:
             # A demo-safe host is unauthenticated and publicly reachable by
@@ -614,16 +620,40 @@ def create_app(
                 caption_source_root=str(resolved_root),
             )
 
-        try:
-            return await asyncio.to_thread(work)
-        except ForgeError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except HTTPException:
-            # A containment refusal is already the right status; do not let the
-            # catch-all below relabel it as a 500.
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"forge failed: {exc}") from exc
+        async def write() -> ForgeResult:
+            try:
+                return await asyncio.to_thread(work)
+            except ForgeError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except HTTPException:
+                # A containment refusal is already the right status; do not let the
+                # catch-all below relabel it as a 500.
+                raise
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=f"forge failed: {exc}") from exc
+
+        if req.dry_run:
+            return await write()
+
+        # A writing /config for an export whose trainer is running would change
+        # files mint still reads back, and diffusers' metadata.jsonl which the
+        # trainer keeps reading. Hold the same lock as POST /run so a write
+        # cannot land between a run's snapshot and its start.
+        async with admission:
+            try:
+                fenced = str(_fenced(req.export_dir))
+            except HTTPException:
+                raise
+            holder = registry.active_run_for_export(fenced)
+            if holder is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"export {holder.export_dir} has run {holder.run_id} in progress; "
+                        "wait for it to finish before rewriting its config"
+                    ),
+                )
+            return await write()
 
     RUN_RESPONSES = {
         **TRAINING_DISABLED,
@@ -672,9 +702,9 @@ def create_app(
                 # request; the caller gets its id back and watches via GET /run/{id}/stream.
                 try:
                     fenced, command, cwd = await asyncio.to_thread(work)
+                    return registry.start(fenced, command, cwd)
                 except ForgeError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
-                return registry.start(fenced, command, cwd)
 
         if idempotency_key is None:
             return (await start()).state()
