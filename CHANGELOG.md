@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
 ### Added
 
 - **A run reports the sha256 of the config it executed** ([#95](https://github.com/smk762/argus-forge/issues/95)).
@@ -29,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compose falls back to them on the host too. The compose-only `FORGE_PORT`, `FORGE_BIND`, `FORGE_OUTPUT_PATH`,
   `FORGE_VERSION` and `FORGE_BUILD_TARGET` keep their names.
 - argus-cortex 0.23 (`>=0.23.0,<0.24`) and argus-ci v1.4.0. The run store's directory fsync is cortex's `fs.fsync_dir`.
+
+### Fixed
+
+- **The `-train` image publishes again.** Its smoke test mounted the export root as root, which the image's
+  unprivileged user can't write, so 0.4.0 has no `-train` tag.
 
 ## [0.4.0] - 2026-12-18
 
@@ -603,7 +610,8 @@ First tagged release — the version that publishes `ghcr.io/smk762/argus-forge`
   literal string `latest` for a non-semver `v*` tag; and `latest` is no longer
   repointed by a prerelease tag.
 
-[Unreleased]: https://github.com/smk762/argus-forge/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/smk762/argus-forge/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/smk762/argus-forge/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/smk762/argus-forge/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/smk762/argus-forge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/smk762/argus-forge/compare/v0.1.1...v0.2.0
