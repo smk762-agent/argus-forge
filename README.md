@@ -122,7 +122,7 @@ argus-cortex's coordinator. The variables are the suite's own, so they mean the 
 | `ARGUS_GPU_COORDINATOR` | only to override: `none` (start at once) or `lease` (the host-wide lock file, once the card has room) |
 | `ARGUS_GPU_BROKER_FALLBACK` | `lease` (default) or `none`, used when iris is unreachable or has no lease routes yet |
 | `ARGUS_GPU_LEASE_TIMEOUT_S` | how long a run waits for its lease (default 300 s) before it ends in an `error` event |
-| `FORGE_GPU_VRAM_MB` | the lease's footprint (default 22000 MiB) |
+| `ARGUS_FORGE_GPU_VRAM_MB` | the lease's footprint (default 22000 MiB) |
 
 The URL and the token are all the broker needs: argus-cortex reads the tenant from `gpu-tenant.yaml` in the working
 directory or at `/app/gpu-tenant.yaml`, where the image ships it. `argus-forge serve` registers the tenant with iris
@@ -227,7 +227,7 @@ CORS is opt-in — without it the ExportPanel fails with "Failed to fetch" even 
 (The Docker image passes `--cors` already; this applies to the pip-installed path.)
 
 A bare `--cors` allows the localhost:3000 dev frontend. Name other origins with `--cors-origin`
-(repeatable, or `FORGE_CORS_ORIGINS=a,b`); they are **added to** the localhost defaults, not swapped for
+(repeatable, or `ARGUS_FORGE_CORS_ORIGINS=a,b`); they are **added to** the localhost defaults, not swapped for
 them. Entries are compared to the `Origin` header a browser actually sends, so a trailing slash or stray
 whitespace is normalised away rather than silently never matching.
 
@@ -246,7 +246,7 @@ argus-forge serve --cors-any --cors-origin https://demo.example --no-run --expor
 > policy only stops it from *reading* the reply. So unsafe methods are additionally gated on `Origin`:
 > absent (curl, the CLI, server-to-server) or same host:port or allow-listed → through; anything else → 403.
 > A same host:port `Origin` passes only when the host is an IP literal or `localhost`, or is listed in
-> `FORGE_TRUSTED_HOSTS` (comma-separated names, no port). That guards against DNS rebinding, so when you
+> `ARGUS_FORGE_TRUSTED_HOSTS` (comma-separated names, no port). That guards against DNS rebinding, so when you
 > use `/docs` through a name like `http://<GPU_HOST>:8103`, list that host name there.
 
 | Route | Purpose |
@@ -406,7 +406,7 @@ configs are meant to run **on the host**, where those paths don't exist. Tell fo
 argus-forge config /data/out --path-map /data/out=$HOME/argus/out
 
 # or once, via the environment (the compose file can set this from OUTPUT_DIR)
-FORGE_PATH_MAP=/data/out=$HOME/argus/out argus-forge serve --cors
+ARGUS_FORGE_PATH_MAP=/data/out=$HOME/argus/out argus-forge serve --cors
 ```
 
 Every absolute path rendered into configs (`image_dir`, `output_dir`, `--train_data_dir`, OneTrainer concept
