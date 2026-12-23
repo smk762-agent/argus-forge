@@ -10,9 +10,10 @@ permissions:
   contents: read
 
 concurrency:
-  # A PR's superseded run is cancelled. A push to dev or main gets a group of its own, so it runs to completion
-  # (GitHub drops a queued run that shares a group even when cancel-in-progress is false).
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # A PR's superseded run is cancelled. A push to dev or main gets a group per ref and commit, so it runs to
+  # completion (GitHub drops a queued run that shares a group even when cancel-in-progress is false), and a release
+  # that fast-forwards main to dev's commit doesn't queue behind dev's run.
+  group: ci-${{ github.ref }}-${{ github.event_name != 'pull_request' && github.sha || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
