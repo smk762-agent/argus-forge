@@ -36,6 +36,8 @@ def test_snapshot_hashes_the_bytes_the_trainer_will_read(tmp_path: Path, export_
         want = hashlib.sha256(by_name[rel].encode("utf-8")).hexdigest()
         assert launch.config_sha256[rel] == want
         assert hashlib.sha256((export / rel).read_bytes()).hexdigest() == want
+        # The copy the trainer is pointed at, not only the export's file.
+        assert hashlib.sha256((dest / Path(rel).name).read_bytes()).hexdigest() == want
     copied = dest / "train.sh"
     assert launch.command == ["bash", str(copied)]
     text = copied.read_text(encoding="utf-8")

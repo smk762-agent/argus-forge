@@ -34,7 +34,7 @@ import shutil
 import signal
 import tempfile
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -252,7 +252,45 @@ def lora_artifact(req: RunRequest, *, config_dir: Path | None = None) -> RunArti
     return RunArtifact(path=str(path), export_path=export_path, sha256=digest.hexdigest(), size_bytes=size)
 
 
-async def _iter_output_lines(stream: asyncio.StreamReader) -> AsyncIterator[str]:
+# How long output is still read once the trainer's launcher has exited but something it
+# started keeps the pipe open: until it is quiet for the first, and never past the second.
+_EXIT_QUIET_S = 1.0
+_EXIT_DRAIN_S = 10.0
+_EXIT_POLL_S = 0.1
+
+
+async def _iter_chunks(stream: asyncio.StreamReader, exited: Callable[[], bool]) -> AsyncIterator[bytes]:
+    """Chunks of *stream* until EOF, or until a while after *exited* turns true.
+
+    A background process that inherited the pipe keeps EOF from ever arriving, so
+    the launcher's exit has to end the read, or the run never does.
+    """
+    loop = asyncio.get_running_loop()
+    deadline: float | None = None
+    quiet = 0.0
+    while True:
+        if deadline is None and exited():
+            deadline = loop.time() + _EXIT_DRAIN_S
+        if deadline is not None and loop.time() >= deadline:
+            break
+        try:
+            chunk = await asyncio.wait_for(stream.read(_READ_CHUNK), _EXIT_POLL_S)
+        except TimeoutError:
+            if deadline is not None:
+                quiet += _EXIT_POLL_S
+                if quiet >= _EXIT_QUIET_S:
+                    break
+            continue
+        if not chunk:
+            return
+        quiet = 0.0
+        yield chunk
+    logger.warning("run_output_left_open")
+
+
+async def _iter_output_lines(
+    stream: asyncio.StreamReader, exited: Callable[[], bool] = lambda: False
+) -> AsyncIterator[str]:
     """Yield output split on newline OR carriage return, reading in chunks.
 
     Chunked (not readline) so no line-length limit applies and ``\\r`` progress
@@ -260,14 +298,11 @@ async def _iter_output_lines(stream: asyncio.StreamReader) -> AsyncIterator[str]
     inside a UTF-8 multibyte sequence, so splitting on them at the byte level is
     safe. A forced cut (see ``_MAX_SEGMENT``) is moved back to a character
     boundary so it cannot split a multibyte sequence. Empty segments (a bare ``\\r\\n`` boundary, trailing separators) are
-    skipped. The whole stream is always drained to EOF — the reader never stops
-    early, so the child can't wedge on a full pipe.
+    skipped. The stream is drained to EOF, so the child can't wedge on a full pipe;
+    only once *exited* is true may it stop short (see :func:`_iter_chunks`).
     """
     buf = bytearray()
-    while True:
-        chunk = await stream.read(_READ_CHUNK)
-        if not chunk:
-            break
+    async for chunk in _iter_chunks(stream, exited):
         buf.extend(chunk)
         while True:
             idx = _first_separator(buf)
@@ -462,10 +497,15 @@ async def _run_process(command: list[str], cwd: str, env: dict[str, str], run_id
 
     try:
         assert proc.stdout is not None
-        async for line in _iter_output_lines(proc.stdout):
+        async for line in _iter_output_lines(proc.stdout, lambda: proc.returncode is not None):
             yield RunEvent(run_id=run_id, type="log", message=line)
-        returncode = await proc.wait()
+        # wait() also waits for the pipe to close, so it is only used when the exit isn't known yet.
+        returncode = proc.returncode if proc.returncode is not None else await proc.wait()
         logger.info("run_done", run_id=run_id, returncode=returncode)
         yield RunEvent(run_id=run_id, type="exit", returncode=returncode)
     finally:
         await _terminate(proc)
+        # A process that left the group (setsid) may still hold the pipe: drop our end of it.
+        transport = getattr(proc, "_transport", None)
+        if transport is not None and proc.returncode is not None:
+            transport.close()

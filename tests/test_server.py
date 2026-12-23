@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from argus_forge.manifest import resolve_export_dir
 from argus_forge.models import CORS_ORIGINS_ENV, READONLY_ENV
+from argus_forge.server import app as app_module
 from argus_forge.server import create_app
 
 
@@ -593,9 +595,9 @@ def test_no_export_root_refuses_everything() -> None:
     """Unconfigured means closed, not wide open."""
     with TestClient(create_app(host="127.0.0.1", cors=True)) as c:
         for path, body in (
-            ("/inspect", {"export_dir": "/tmp"}),
-            ("/config", {"export_dir": "/tmp", "trainer": "kohya"}),
-            ("/run", {"export_dir": "/tmp", "trainer": "kohya"}),
+            ("/inspect", {"export_dir": "any"}),
+            ("/config", {"export_dir": "any", "trainer": "kohya"}),
+            ("/run", {"export_dir": "any", "trainer": "kohya"}),
         ):
             resp = c.post(path, json=body)
             assert resp.status_code == 400, path
@@ -672,6 +674,8 @@ def test_wildcard_still_refuses_cross_site_writes(tmp_path: Path, export_factory
             headers={"Origin": "http://evil.example"},
         )
         assert resp.status_code == 403
+        assert "cross-site POST" in resp.json()["detail"]
+        assert not (export / "forge").exists()
 
 
 def test_wildcard_keeps_named_origins_writable(tmp_path: Path, export_factory: ExportFactory) -> None:
@@ -830,6 +834,7 @@ def test_named_origin_does_not_drop_the_localhost_defaults(tmp_path: Path, expor
                 headers={"Origin": origin},
             )
             assert resp.status_code == 200, origin
+            assert resp.headers.get("access-control-allow-origin") == origin
 
 
 def test_empty_manifest_abs_path_is_not_a_500(client: TestClient, tmp_path: Path) -> None:
@@ -875,3 +880,25 @@ def test_same_host_write_by_dns_name_needs_a_trusted_host(
         app = create_app(host="127.0.0.1", export_root=str(tmp_path), trusted_hosts=["morpheus"])
     with TestClient(app) as c:
         assert c.post("/config", headers=headers, **req).status_code == 200
+
+
+def test_a_writing_config_touches_the_export_root_off_the_event_loop(
+    client: TestClient, export_factory: ExportFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The root may be a slow mount: a stat on the loop stalls /health and every run stream."""
+    export = export_factory(n=3)
+    on_loop: list[bool] = []
+    real = app_module.safe_join
+
+    def safe_join(*args: object, **kwargs: object) -> Path:
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(app_module, "safe_join", safe_join)
+    resp = client.post("/config", json={"export_dir": str(export), "trainer": "kohya"})
+    assert resp.status_code == 200
+    assert on_loop == [False]  # resolved once, in a worker thread

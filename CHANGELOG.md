@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A run now ends when its launcher exits, even if a background process it started still holds the output open. Such
+  a run used to stay `running`, keeping its GPU lease and run slot.
+- `POST /config` checks the export directory off the event loop, so a slow mount no longer stalls other requests.
+- `Idempotency-Key` records are fsynced, so a host crash is far less likely to lose one and start a second run.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
