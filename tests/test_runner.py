@@ -319,7 +319,9 @@ async def test_the_drain_stops_at_its_byte_cap_however_slow_the_consumer(monkeyp
     assert [c async for c in runner._iter_chunks(stream, lambda: True)] == [b"xxxx", b"xxxx"]
 
 
-async def test_a_second_cancel_still_closes_our_end_of_the_pipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_second_cancel_still_closes_our_end_of_the_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from argus_forge import runner
 
     procs: list[asyncio.subprocess.Process] = []
