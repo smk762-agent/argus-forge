@@ -150,3 +150,12 @@ def test_no_compose_file_mounts_the_suite_file() -> None:
             if re.search(r"suite\.env\b|ARGUS_SUITE_ENV|ARGUS_ENV_FILE|/etc/argus\b", code):
                 offenders.append(f"{path.name}:{number}")
     assert not offenders, "a compose file gives the container the suite settings file:\n" + "\n".join(offenders)
+
+
+@pytest.mark.parametrize("separator", ["\\x0c", "\\x0b", "\\x1c", "\\x85", "\\u2028"])
+def test_a_line_break_parse_env_ignores_does_not_hide_a_bad_readonly_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, separator: str
+) -> None:
+    """A NUL makes cortex skip the line, so the flag reads as unset: the line must still be found."""
+    _suite_file(tmp_path, monkeypatch, f"# a{separator.encode().decode('unicode_escape')}b\n{READONLY_ENV}=1\x00\n")
+    assert env_readonly() is True
