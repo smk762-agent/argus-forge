@@ -77,6 +77,8 @@ INTERRUPTED_MESSAGE = (
 
 # A run id as new_run_id makes it; anything else in the state dir is not ours.
 _RUN_ID = re.compile(r"[0-9a-f]{32}")
+# The temp file RunStore.save() writes a record through.
+_SAVE_TMP = re.compile(r"\.[0-9a-f]{32}\.json\..+\.tmp")
 
 
 class RunStore:
@@ -141,6 +143,7 @@ class RunStore:
         """Every readable record; an unreadable or foreign file is logged and skipped."""
         if not self.dir.is_dir():
             return []
+        self._sweep_temp_files()
         states: list[RunState] = []
         for path in sorted(self.dir.glob("*.json")):
             if not _RUN_ID.fullmatch(path.stem):
@@ -155,6 +158,17 @@ class RunStore:
                 continue
             states.append(state)
         return states
+
+    def _sweep_temp_files(self) -> None:
+        """Remove what a save() killed mid-write left behind (its ``finally`` never ran)."""
+        with self._lock:
+            for tmp in self.dir.glob(".*.tmp"):
+                if not _SAVE_TMP.fullmatch(tmp.name):
+                    continue
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning("run_record_temp_delete_failed", path=str(tmp), error=repr(exc))
 
 
 class _Viewer:
