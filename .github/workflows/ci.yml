@@ -6,9 +6,14 @@ on:
   pull_request:
     branches: [dev, main]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A PR's superseded run is cancelled. A push to dev or main gets a group of its own, so it runs to completion
+  # (GitHub drops a queued run that shares a group even when cancel-in-progress is false).
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
