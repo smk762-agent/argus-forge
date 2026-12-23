@@ -26,7 +26,7 @@ next keyed ``POST /run``, except one whose run is still active, which is kept
 for as long as the run lasts.
 
 Like :mod:`argus_forge.server.jobs`, this needs nothing from the ``server``
-extra: stdlib, structlog and pydantic only.
+extra: stdlib, structlog, pydantic and argus-cortex's base package only.
 """
 
 from __future__ import annotations
@@ -202,7 +202,10 @@ class IdempotencyStore:
         return self.dir / f"{khash}.json"
 
     def save(self, record: IdempotencyRecord) -> None:
-        """Write *record* atomically and durably (fsynced, then the rename); a failure is logged, not raised (the run has already started)."""
+        """Write *record* atomically and durably (fsynced, then the rename).
+
+        A failure is logged, not raised: the run has already started.
+        """
         if self.dir is None:
             return
         path = self._path(record.key_sha256)

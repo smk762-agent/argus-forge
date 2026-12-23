@@ -253,9 +253,11 @@ def lora_artifact(req: RunRequest, *, config_dir: Path | None = None) -> RunArti
 
 
 # How long output is still read once the trainer's launcher has exited but something it
-# started keeps the pipe open: until it is quiet for the first, and never past the second.
+# started keeps the pipe open: until it is quiet for the first, and never past the second or the byte cap. Time the
+# consumer holds a chunk doesn't count towards either, so a paused reader doesn't lose the end of the output.
 _EXIT_QUIET_S = 1.0
 _EXIT_DRAIN_S = 10.0
+_EXIT_DRAIN_BYTES = 16 << 20
 _EXIT_POLL_S = 0.1
 
 
@@ -268,10 +270,11 @@ async def _iter_chunks(stream: asyncio.StreamReader, exited: Callable[[], bool])
     loop = asyncio.get_running_loop()
     deadline: float | None = None
     quiet = 0.0
+    drained = 0  # bytes read since the exit; bounds a fast writer behind a slow consumer
     while True:
         if deadline is None and exited():
             deadline = loop.time() + _EXIT_DRAIN_S
-        if deadline is not None and loop.time() >= deadline:
+        if deadline is not None and (loop.time() >= deadline or drained >= _EXIT_DRAIN_BYTES):
             break
         try:
             chunk = await asyncio.wait_for(stream.read(_READ_CHUNK), _EXIT_POLL_S)
@@ -284,7 +287,12 @@ async def _iter_chunks(stream: asyncio.StreamReader, exited: Callable[[], bool])
         if not chunk:
             return
         quiet = 0.0
+        if deadline is not None:
+            drained += len(chunk)
+        held_from = loop.time()
         yield chunk
+        if deadline is not None:
+            deadline += loop.time() - held_from
     logger.warning("run_output_left_open")
 
 
@@ -504,8 +512,11 @@ async def _run_process(command: list[str], cwd: str, env: dict[str, str], run_id
         logger.info("run_done", run_id=run_id, returncode=returncode)
         yield RunEvent(run_id=run_id, type="exit", returncode=returncode)
     finally:
-        await _terminate(proc)
-        # A process that left the group (setsid) may still hold the pipe: drop our end of it.
-        transport = getattr(proc, "_transport", None)
-        if transport is not None and proc.returncode is not None:
-            transport.close()
+        try:
+            await _terminate(proc)
+        finally:
+            # A process that left the group (setsid) may still hold the pipe: drop our end of it, even if a second
+            # cancellation cut the grace short (close() kills a child that hasn't been reaped yet).
+            transport = getattr(proc, "_transport", None)
+            if transport is not None:
+                transport.close()
