@@ -272,3 +272,23 @@ async def test_forced_cut_never_splits_a_multibyte_character(monkeypatch: pytest
     assert len(segments) > 1
     assert "�" not in "".join(segments)
     assert "".join(segments) == text
+
+
+@pytest.mark.parametrize(
+    "background",
+    [
+        "sleep 30 &",  # quiet, in the run's process group
+        "(while true; do echo tick; sleep 0.2; done) &",  # still writing
+        pytest.param(
+            "setsid sleep 15 &",  # left the group, so killing the group does not close the pipe
+            marks=pytest.mark.skipif(shutil.which("setsid") is None, reason="needs setsid"),
+        ),
+    ],
+)
+async def test_a_run_ends_when_the_launcher_exits_even_if_something_holds_its_output(
+    tmp_path: Path, background: str
+) -> None:
+    export = forge_stub(tmp_path, "kohya", f"{background}\necho done\nexit 3\n")
+    events = await asyncio.wait_for(_collect(RunRequest(export_dir=str(export), trainer="kohya")), timeout=14)
+    assert "done" in [e.message for e in events if e.type == "log"]
+    assert events[-1].type == "exit" and events[-1].returncode == 3

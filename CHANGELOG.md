@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A run now ends when its launcher exits, even if a background process it started still holds the output open. Such
+  a run used to stay `running`, keeping its GPU lease and run slot.
+- `POST /config` checks the export directory off the event loop, so a slow mount no longer stalls other requests.
+- `Idempotency-Key` records are fsynced, so a host crash is far less likely to lose one and start a second run.
 - The server removes the temporary run-record files a killed save left in the state directory.
 - A form feed or Unicode line separator in the suite file no longer hides an unreadable `ARGUS_FORGE_READONLY` line.
 

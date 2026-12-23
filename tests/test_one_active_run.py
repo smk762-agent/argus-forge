@@ -216,7 +216,9 @@ def test_an_active_run_survives_a_graceful_restart_as_cancelled_and_blocks_nothi
         assert client.get(f"/run/{run_id}").json()["status"] == "cancelled"
         resp = client.post("/run", json=_body(export))
         assert resp.status_code == 202
-        client.post(f"/run/{resp.json()['run_id']}/cancel")
+        second = resp.json()["run_id"]
+        assert client.post(f"/run/{second}/cancel").status_code == 200
+        assert _wait(client, second)["status"] == "cancelled"
 
 
 def test_a_dry_run_is_exempt_both_ways(tmp_path: Path) -> None:
