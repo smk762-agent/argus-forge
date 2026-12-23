@@ -280,7 +280,9 @@ def _suite_file_readonly_unparsed() -> bool:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, ValueError):  # SettingsRefused and UnicodeDecodeError are ValueErrors
         return False
-    lines = text.splitlines()
+    # Number lines as parse_env does (read_text already made every line ending "\n"). splitlines() also breaks on
+    # form feeds and Unicode separators, which would look up the wrong line and miss the flag.
+    lines = text.split("\n")
     _, bad = suite_settings.parse_env(text)
     named = re.compile(rf"\s*(?:export\s+)?{READONLY_ENV}\s*=")
     return any(named.match(lines[n - 1]) for n in bad)

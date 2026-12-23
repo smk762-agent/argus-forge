@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The server removes the temporary run-record files a killed save left in the state directory.
+- A form feed or Unicode line separator in the suite file no longer hides an unreadable `ARGUS_FORGE_READONLY` line.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
