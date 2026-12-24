@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from argus_forge import gpu
 from argus_forge.models import READONLY_ENV, RunRequest
 from argus_forge.runner import child_env
-from argus_forge.server.app import create_app, env_readonly
+from argus_forge.server.app import _suite_file_readonly_unparsed, create_app, env_readonly
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "argus_forge"
 REPO = SRC.parent.parent
@@ -113,6 +113,15 @@ def test_an_unparseable_readonly_line_in_the_suite_file_fails_safe(
     assert env_readonly() is True
     monkeypatch.setenv(READONLY_ENV, "0")  # the environment still wins
     assert env_readonly() is False
+
+
+def test_an_unparseable_readonly_line_is_found_after_a_form_feed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """parse_env does not split on \\x0b/\\x0c; using str.splitlines() would pick the wrong line."""
+    _suite_file(tmp_path, monkeypatch, f'OTHER=1\x0cIGNORED=1\n{READONLY_ENV}="1\n')
+    assert _suite_file_readonly_unparsed() is True
+    assert env_readonly() is True
 
 
 def test_an_unparseable_unrelated_line_leaves_readonly_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

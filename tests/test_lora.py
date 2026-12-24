@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import stat
+import threading
 import time
 from pathlib import Path
 
@@ -482,3 +483,34 @@ def test_load_removes_the_temp_files_a_killed_save_left(tmp_path: Path) -> None:
     assert RunStore(tmp_path).load() == [state]
     assert not left.exists()
     assert other.exists()
+
+
+def test_delete_does_not_lose_to_an_in_flight_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """delete waits for the store lock, so a save that started first cannot resurrect the record."""
+    store = RunStore(tmp_path)
+    run_id = "e" * 32
+    state = RunState(run_id=run_id, trainer="kohya", export_dir="/x", status="failed", started_at="t")
+    store.save(state)
+    started = threading.Event()
+    release = threading.Event()
+    real_replace = os.replace
+
+    def blocked_replace(src: object, dst: object) -> None:
+        started.set()
+        assert release.wait(5)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", blocked_replace)
+
+    def saver() -> None:
+        store.save(state)
+
+    thread = threading.Thread(target=saver)
+    thread.start()
+    assert started.wait(5)
+    deleter = threading.Thread(target=store.delete, args=(run_id,))
+    deleter.start()
+    release.set()
+    thread.join(5)
+    deleter.join(5)
+    assert store.load() == []

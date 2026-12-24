@@ -285,7 +285,7 @@ def _suite_file_readonly_unparsed() -> bool:
     lines = text.split("\n")
     _, bad = suite_settings.parse_env(text)
     named = re.compile(rf"\s*(?:export\s+)?{READONLY_ENV}\s*=")
-    return any(named.match(lines[n - 1]) for n in bad)
+    return any(0 < n <= len(lines) and named.match(lines[n - 1]) for n in bad)
 
 
 DEFAULT_MAX_ACTIVE_RUNS = 1
@@ -644,7 +644,7 @@ def create_app(
         async with admission:
             # Off the loop (the root may be a slow mount), and once: the run check and the write use one result.
             fenced = str(await asyncio.to_thread(_fenced, req.export_dir))
-            holder = registry.active_run_for_export(fenced)
+            holder = await asyncio.to_thread(registry.active_run_for_export, fenced)
             if holder is not None:
                 raise HTTPException(
                     status_code=409,

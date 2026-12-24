@@ -211,6 +211,8 @@ def test_an_active_run_survives_a_graceful_restart_as_cancelled_and_blocks_nothi
     state = str(tmp_path / "state")
     with TestClient(create_app(host="127.0.0.1", export_root=str(tmp_path), state_dir=state)) as client:
         run_id = client.post("/run", json=_body(export)).json()["run_id"]
+        running = client.get(f"/run/{run_id}").json()
+        assert running["status"] == "running"
     # Shutdown cancelled it, so it is saved terminal and the next server starts a run.
     with TestClient(create_app(host="127.0.0.1", export_root=str(tmp_path), state_dir=state)) as client:
         assert client.get(f"/run/{run_id}").json()["status"] == "cancelled"

@@ -51,6 +51,16 @@ from argus_forge.runner import astream_run, lora_artifact, new_run_id, snapshot_
 
 logger = structlog.get_logger()
 
+
+def _real_export_dir(export_dir: str) -> str:
+    """The export directory with symlinks resolved, for identity checks."""
+    path = resolve_export_dir(export_dir)
+    try:
+        return str(path.resolve())
+    except OSError:
+        return str(path)
+
+
 # Recent events retained per run for reconnecting viewers. The tail of the log
 # is bounded; the run's `start` event is retained out-of-band (see Job._start)
 # so command/cwd survive on the stream even past this window.
@@ -132,10 +142,14 @@ class RunStore:
 
     def delete(self, run_id: str) -> None:
         try:
-            self._path(run_id).unlink(missing_ok=True)
-            snapshot = self.snapshot_dir(run_id)
-            if snapshot.is_dir():
-                shutil.rmtree(snapshot, ignore_errors=True)
+            path = self._path(run_id)
+            with self._lock:
+                path.unlink(missing_ok=True)
+                snapshot = self.snapshot_dir(run_id)
+                if snapshot.is_dir():
+                    shutil.rmtree(snapshot, ignore_errors=True)
+                if self.dir.is_dir():
+                    fsync_dir(self.dir)
         except (OSError, ValueError) as exc:
             logger.error("run_record_delete_failed", run_id=run_id, error=repr(exc))
 
@@ -571,10 +585,16 @@ class JobRegistry:
         return sorted((job for job in self._jobs.values() if job.holds_a_slot), key=lambda job: job.started_at)
 
     def active_run_for_export(self, export_dir: str) -> Job | None:
-        """The active non-dry run training *export_dir*, if any."""
-        resolved = str(resolve_export_dir(export_dir))
+        """The active non-dry run training *export_dir*, if any.
+
+        Compared on the real path so a symlink alias of the same export cannot
+        skip the 409 that keeps a writing ``/config`` off a live trainer. Blocking
+        (it follows links on what may be a slow mount), so async callers hop to a
+        thread, holding the lock that :meth:`start` runs under.
+        """
+        wanted = _real_export_dir(export_dir)
         for job in self.active_runs():
-            if job.export_dir == resolved:
+            if _real_export_dir(job.export_dir) == wanted:
                 return job
         return None
 
