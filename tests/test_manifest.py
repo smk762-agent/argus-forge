@@ -238,6 +238,8 @@ def test_manifest_row_model_enforces_exported_path_contract() -> None:
         ManifestRow(manifest_version="2.0", rel_path="a.png", abs_path="/a.png", exported_path="../a.png")
     # A 1.x row without the field is valid.
     assert ManifestRow(manifest_version="1.0", rel_path="a.png", abs_path="/a.png").exported_path is None
+    with pytest.raises(ValidationError):  # rel_path is joined under the export too
+        ManifestRow(manifest_version="1.0", rel_path="../a.png", abs_path="/a.png")
 
 
 def test_manifest_bad_row_reports_line(tmp_path: Path) -> None:

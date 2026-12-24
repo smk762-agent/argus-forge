@@ -285,7 +285,7 @@ def _suite_file_readonly_unparsed() -> bool:
     lines = text.split("\n")
     _, bad = suite_settings.parse_env(text)
     named = re.compile(rf"\s*(?:export\s+)?{READONLY_ENV}\s*=")
-    return any(named.match(lines[n - 1]) for n in bad)
+    return any(0 < n <= len(lines) and named.match(lines[n - 1]) for n in bad)
 
 
 DEFAULT_MAX_ACTIVE_RUNS = 1

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `output_name` must be a file name: a value with a path separator, a control character, or `.`/`..` alone is refused,
+  so a LoRA can't be written outside `output/`.
+- A manifest row whose `rel_path` leaves the export is refused, and rows are joined under the export with
+  `argus_cortex.fs.safe_join`.
+- `POST /config` through a symlink to an export with an active run is now a 409, as it is through the real path.
+- `config_sha256` is taken from the copied config the trainer reads, not from the export, which could change mid-copy.
+- Deleting a run record waits for a save in progress, so the save can't bring the record back.
 - A run now ends when its launcher exits, even if a background process it started still holds the output open. Such
   a run used to stay `running`, keeping its GPU lease and run slot.
 - `POST /config` checks the export directory off the event loop, so a slow mount no longer stalls other requests.

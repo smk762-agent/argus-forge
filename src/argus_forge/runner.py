@@ -198,7 +198,6 @@ def snapshot_run_config(req: RunRequest, dest: Path) -> RunLaunch:
     for rel in files:
         src = _under(export_dir, rel)
         _require_config_file(src, export_dir)
-        hashes[rel] = sha256_file(src)
     for name in copies:
         src = _under(src_out, name)
         target = _under(dest, name)
@@ -207,11 +206,12 @@ def snapshot_run_config(req: RunRequest, dest: Path) -> RunLaunch:
             target.chmod(target.stat().st_mode | 0o111)
     if req.trainer == "kohya":
         _retarget_kohya_launcher(dest / "train.sh", src_out, dest)
-        hashes["forge/kohya/train.sh"] = sha256_file(dest / "train.sh")
-        hashes["forge/kohya/config.toml"] = sha256_file(dest / "config.toml")
-        hashes["forge/kohya/dataset.toml"] = sha256_file(dest / "dataset.toml")
-    elif req.trainer == "diffusers":
-        hashes["forge/diffusers/train.sh"] = sha256_file(dest / "train.sh")
+    for rel in files:
+        copied_name = Path(rel).name
+        snapshot = dest / copied_name
+        # Copied files are hashed from the snapshot the trainer reads; files left
+        # in place (diffusers metadata.jsonl) are hashed at the export path.
+        hashes[rel] = sha256_file(snapshot if copied_name in copies else _under(export_dir, rel))
     _, cwd = prepare_run(req)
     return RunLaunch(command=["bash", str(dest / "train.sh")], cwd=cwd, config_sha256=hashes, config_dir=dest)
 

@@ -21,6 +21,7 @@ from argus_forge.server import create_app
 from argus_forge.server.app import TRAINING_DISABLED_DETAIL
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "argus_forge"
+REPO = SRC.parent.parent
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 # Write-method routes that stay open in read-only mode, each with the reason it
@@ -34,6 +35,19 @@ READONLY_OPEN_WRITES: dict[str, str] = {
 
 def _write_routes(app) -> list[APIRoute]:
     return [r for r in app.routes if isinstance(r, APIRoute) and r.methods & UNSAFE]
+
+
+def test_adr_0011_records_that_lan_reads_stay_open() -> None:
+    text = (REPO / "docs/adr/0011-require-a-service-token-for-every-write-route-off-loopback.md").read_text(
+        encoding="utf-8"
+    )
+    assert "LAN writes" in text
+    assert "Reads" in text and "stay open" in text
+
+
+def test_release_publish_skips_an_already_uploaded_version() -> None:
+    text = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert text.count("skip-existing: true") >= 2
 
 
 def test_every_write_route_is_refused_or_known_safe_under_readonly(tmp_path: Path) -> None:

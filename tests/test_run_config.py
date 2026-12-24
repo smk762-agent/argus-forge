@@ -6,6 +6,7 @@ import hashlib
 import time
 from pathlib import Path
 
+import pytest
 from conftest import ExportFactory, forge_stub
 from fastapi.testclient import TestClient
 
@@ -45,6 +46,49 @@ def test_snapshot_hashes_the_bytes_the_trainer_will_read(tmp_path: Path, export_
     assert str(dest / "dataset.toml") in text
     assert "$HERE/config.toml" not in text
     assert launch.config_sha256["forge/kohya/train.sh"] == hashlib.sha256(copied.read_bytes()).hexdigest()
+    assert (
+        launch.config_sha256["forge/kohya/config.toml"]
+        == hashlib.sha256((dest / "config.toml").read_bytes()).hexdigest()
+    )
+    assert (
+        launch.config_sha256["forge/kohya/dataset.toml"]
+        == hashlib.sha256((dest / "dataset.toml").read_bytes()).hexdigest()
+    )
+
+
+def test_snapshot_hashes_the_copied_bytes_when_the_export_changes_during_copy(
+    tmp_path: Path, export_factory: ExportFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Hashes are of the snapshot the trainer reads, even if /config rewrites the export mid-copy."""
+    import shutil
+
+    from argus_forge import runner
+
+    export = export_factory(n=5)
+    forge_config(ForgeRequest(export_dir=str(export), trainer="kohya"))
+    original = (export / "forge/kohya/config.toml").read_bytes()
+    real_copy = shutil.copyfile
+
+    def copy_then_rewrite(src: object, dst: object) -> object:
+        result = real_copy(src, dst)
+        Path(src).write_text('output_dir = "hijacked"\noutput_name = "other"\n', encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(runner.shutil, "copyfile", copy_then_rewrite)
+    dest = tmp_path / "snap"
+    launch = snapshot_run_config(RunRequest(export_dir=str(export), trainer="kohya"), dest)
+    assert (dest / "config.toml").read_bytes() == original
+    assert launch.config_sha256["forge/kohya/config.toml"] == hashlib.sha256(original).hexdigest()
+
+
+def test_retarget_quotes_a_snapshot_path_with_spaces(tmp_path: Path, export_factory: ExportFactory) -> None:
+    export = export_factory(n=5)
+    forge_config(ForgeRequest(export_dir=str(export), trainer="kohya"))
+    dest = tmp_path / "snap dir"
+    snapshot_run_config(RunRequest(export_dir=str(export), trainer="kohya"), dest)
+    text = (dest / "train.sh").read_text(encoding="utf-8")
+    assert f"'{dest / 'config.toml'}'" in text
+    assert f"\"'{dest / 'config.toml'}'\"" not in text
 
 
 def test_run_reports_config_sha256_on_start_and_poll(tmp_path: Path) -> None:
@@ -82,6 +126,23 @@ def test_rewriting_the_export_config_does_not_change_a_running_trainer(tmp_path:
         final = _wait_terminal(client, run_id)
         assert final["status"] == "succeeded"
     assert marker.read_text(encoding="utf-8") == original
+
+
+def test_writing_config_through_a_symlink_alias_is_409_while_that_export_has_a_run(
+    tmp_path: Path, export_factory: ExportFactory
+) -> None:
+    export = export_factory(n=5)
+    forge_config(ForgeRequest(export_dir=str(export), trainer="kohya"))
+    train_sh = export / FORGE_DIR_NAME / "kohya" / "train.sh"
+    train_sh.write_text("#!/usr/bin/env bash\nsleep 30\n", encoding="utf-8")
+    alias = tmp_path / "alias"
+    alias.symlink_to(export)
+    with TestClient(create_app(host="127.0.0.1", export_root=str(tmp_path))) as client:
+        run_id = client.post("/run", json={"export_dir": str(export), "trainer": "kohya"}).json()["run_id"]
+        blocked = client.post("/config", json={"export_dir": str(alias), "trainer": "kohya"})
+        assert blocked.status_code == 409
+        client.post(f"/run/{run_id}/cancel")
+        _wait_terminal(client, run_id)
 
 
 def test_writing_config_is_409_while_that_export_has_a_run(tmp_path: Path, export_factory: ExportFactory) -> None:
