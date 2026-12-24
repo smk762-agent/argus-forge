@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `output_name` must be a file name: a value with a path separator, a control character, or `.`/`..` alone is refused,
   so a LoRA can't be written outside `output/`.
-- A manifest row whose `rel_path` leaves the export is refused, and rows are joined under the export with
-  `argus_cortex.fs.safe_join`.
+- A manifest row whose `rel_path` leaves the export is refused, and so is a row that reaches a directory outside the
+  export through a symlink. An image that is itself a link (a symlink-mode export) still counts.
 - `POST /config` through a symlink to an export with an active run is now a 409, as it is through the real path.
 - `config_sha256` is taken from the copied config the trainer reads, not from the export, which could change mid-copy.
 - Deleting a run record waits for a save in progress, so the save can't bring the record back.

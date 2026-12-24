@@ -644,7 +644,7 @@ def create_app(
         async with admission:
             # Off the loop (the root may be a slow mount), and once: the run check and the write use one result.
             fenced = str(await asyncio.to_thread(_fenced, req.export_dir))
-            holder = registry.active_run_for_export(fenced)
+            holder = await asyncio.to_thread(registry.active_run_for_export, fenced)
             if holder is not None:
                 raise HTTPException(
                     status_code=409,

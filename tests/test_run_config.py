@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import time
 from pathlib import Path
@@ -14,7 +15,7 @@ from argus_forge.core import forge_config
 from argus_forge.manifest import FORGE_DIR_NAME
 from argus_forge.models import ForgeRequest, RunRequest
 from argus_forge.runner import snapshot_run_config
-from argus_forge.server import create_app
+from argus_forge.server import create_app, jobs
 
 
 def _wait_terminal(client: TestClient, run_id: str, timeout: float = 15.0) -> dict:
@@ -143,6 +144,28 @@ def test_writing_config_through_a_symlink_alias_is_409_while_that_export_has_a_r
         assert blocked.status_code == 409
         client.post(f"/run/{run_id}/cancel")
         _wait_terminal(client, run_id)
+
+
+def test_the_active_run_check_follows_links_off_the_event_loop(
+    tmp_path: Path, export_factory: ExportFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export may be on a slow mount: following its links on the loop stalls every other request."""
+    export = export_factory(n=5)
+    on_loop: list[bool] = []
+    real = jobs._real_export_dir
+
+    def real_export_dir(export_dir: str) -> str:
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(export_dir)
+
+    monkeypatch.setattr(jobs, "_real_export_dir", real_export_dir)
+    with TestClient(create_app(host="127.0.0.1", export_root=str(tmp_path))) as client:
+        assert client.post("/config", json={"export_dir": str(export), "trainer": "kohya"}).status_code == 200
+    assert on_loop == [False]
 
 
 def test_writing_config_is_409_while_that_export_has_a_run(tmp_path: Path, export_factory: ExportFactory) -> None:

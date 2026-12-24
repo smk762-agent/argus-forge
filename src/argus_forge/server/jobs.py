@@ -588,7 +588,9 @@ class JobRegistry:
         """The active non-dry run training *export_dir*, if any.
 
         Compared on the real path so a symlink alias of the same export cannot
-        skip the 409 that keeps a writing ``/config`` off a live trainer.
+        skip the 409 that keeps a writing ``/config`` off a live trainer. Blocking
+        (it follows links on what may be a slow mount), so async callers hop to a
+        thread, holding the lock that :meth:`start` runs under.
         """
         wanted = _real_export_dir(export_dir)
         for job in self.active_runs():

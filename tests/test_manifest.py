@@ -256,3 +256,22 @@ def test_find_images_skips_forge_output_and_dotdirs(export_factory: ExportFactor
     (export / ".cache").mkdir()
     (export / ".cache" / "thumb.png").write_bytes(PNG_1PX)
     assert len(find_images(export)) == 4
+
+
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_a_symlink_mode_export_resolves_to_its_links(tmp_path: Path, version: str) -> None:
+    """An image that is a link out of the export still counts, under its own name; a linked directory doesn't."""
+    source, export = tmp_path / "source", tmp_path / "export"
+    source.mkdir()
+    export.mkdir()
+    (source / "a.png").write_bytes(PNG_1PX)
+    (export / "a.png").symlink_to(source / "a.png")
+    (export / "sub").symlink_to(source)
+
+    def row(rel: str) -> ManifestRow:
+        exported = rel if version == "2.0" else None
+        return ManifestRow(manifest_version=version, rel_path=rel, abs_path=f"/s/{rel}", exported_path=exported)
+
+    assert resolve_rows(export, [row("a.png")]) == [export / "a.png"]
+    (source / "b.png").write_bytes(PNG_1PX)
+    assert resolve_rows(export, [row("sub/b.png")]) == [None]

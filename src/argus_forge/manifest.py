@@ -14,7 +14,7 @@ import os
 from pathlib import Path, PurePath, PurePosixPath
 
 import structlog
-from argus_cortex.fs import PathRefused, safe_join
+from argus_cortex.fs import is_within
 from pydantic import ValidationError
 
 from argus_forge.heuristics import dataset_size_status, suggest_training_params
@@ -129,11 +129,15 @@ def caption_path(image: Path) -> Path:
 
 
 def _under_export(export_dir: Path, rel: str) -> Path | None:
-    """*rel* joined under *export_dir*, or None if the join would leave the export."""
-    try:
-        return safe_join(export_dir, rel)
-    except PathRefused:
-        return None
+    """*rel* joined under *export_dir*, or None if the file's directory is outside the export.
+
+    The directory is what's checked, with symlinks followed, because that is where a caption
+    sidecar is written. The file itself may be a link out of the export: curator's symlink-mode
+    exports are made of those, so ``safe_join``, which follows it, would drop every row. The
+    path keeps its spelling (see :func:`resolve_export_dir`).
+    """
+    path = export_dir / rel
+    return path if is_within(export_dir, path.parent) else None
 
 
 def exported_location(export_dir: Path, row: ManifestRow) -> Path | None:
