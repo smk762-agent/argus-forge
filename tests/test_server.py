@@ -354,13 +354,31 @@ def test_readonly_config_write_is_refused(readonly_client: TestClient, export_fa
 def test_readonly_mode_comes_from_the_env(tmp_path: Path) -> None:
     """create_app honours ARGUS_FORGE_READONLY itself, so any ASGI entry point
     (uvicorn --factory, an embedding) gets the same fence as `serve`."""
+    previous = os.environ.get(READONLY_ENV)
     os.environ[READONLY_ENV] = "1"
     try:
         with TestClient(create_app(host="127.0.0.1", export_root=str(tmp_path))) as c:
             assert c.get("/health").json()["training"] == "disabled"
             assert c.post("/run", json={}).status_code == 403
     finally:
-        del os.environ[READONLY_ENV]
+        # Hand the environment back as we found it: a value exported before this
+        # test (CI, a developer's shell) must survive it, and cleanup must not
+        # raise KeyError if the key was already gone.
+        if previous is None:
+            os.environ.pop(READONLY_ENV, None)
+        else:
+            os.environ[READONLY_ENV] = previous
+
+
+def test_the_readonly_env_test_restores_a_preexisting_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pre-existing ARGUS_FORGE_READONLY must survive the env-var test.
+
+    Deleting the key instead of restoring it leaks state into whatever runs
+    next, so pin the round trip: set a value, run the test, still see it.
+    """
+    monkeypatch.setenv(READONLY_ENV, "0")
+    test_readonly_mode_comes_from_the_env(tmp_path)
+    assert os.environ[READONLY_ENV] == "0"
 
 
 def test_unrecognised_readonly_value_fails_safe_not_fatal(tmp_path: Path) -> None:
