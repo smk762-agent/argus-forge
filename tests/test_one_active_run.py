@@ -252,6 +252,7 @@ def test_max_active_runs_raises_the_limit(tmp_path: Path) -> None:
 
 
 def test_max_active_runs_comes_from_the_env_and_a_bad_value_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ARGUS_FORGE_MAX_ACTIVE_RUNS", raising=False)
     assert env_max_active_runs() == DEFAULT_MAX_ACTIVE_RUNS == 1
     monkeypatch.setenv("ARGUS_FORGE_MAX_ACTIVE_RUNS", "3")
     assert env_max_active_runs() == 3
